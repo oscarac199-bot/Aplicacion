@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor IoT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <!-- Librerías -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
+  <!-- Modo demo (eliminar en producción) -->
+  <script src="demo-supabase.js"></script>
+  <style>
+    /* ── BASE ── */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --crt-bg1: #071014; --crt-bg2: #02070a;
+      --neon: #00ff9c; --neon2: #00d7ff; --amber: #ffaa00;
+      --panel-border: rgba(0,255,156,0.30);
+      --panel-glow:   rgba(0,255,156,0.18);
+      --text-dim:     rgba(0,255,156,0.65);
+    }
+
+    body {
+      font-family: 'Orbitron', monospace;
+      background:
+        radial-gradient(1200px 800px at 50% 0%, rgba(0,255,156,0.07), transparent 60%),
+        linear-gradient(180deg, #0b0f10, #070a0b);
+      color: var(--neon);
+      min-height: 100vh;
+      padding-bottom: 80px;
+    }
+
+    /* ── HEADER ── */
+    .app-header {
+      position: sticky; top: 0; z-index: 100;
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 16px;
+      background: rgba(7,16,20,0.92);
+      border-bottom: 1px solid rgba(0,255,156,0.15);
+      backdrop-filter: blur(6px);
+      max-width: 420px; margin: 0 auto;
+    }
+
+    .btn-back {
+      background: transparent;
+      border: 1.5px solid rgba(0,255,156,0.25);
+      border-radius: 8px;
+      color: var(--neon); font-family: 'Orbitron', monospace;
+      font-size: 1.1em; font-weight: 900;
+      padding: 6px 12px; cursor: pointer; text-decoration: none;
+      transition: .2s; flex-shrink: 0;
+    }
+
+    .btn-back:hover { border-color: rgba(0,255,156,0.6); }
+
+    .header-center { flex: 1; min-width: 0; }
+
+    .dev-name {
+      font-size: 0.9em; font-weight: 900; letter-spacing: 2px;
+      text-shadow: 0 0 10px rgba(0,255,156,0.6);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .dev-badge {
+      font-size: 0.58em; color: rgba(0,255,156,0.45); letter-spacing: 1px;
+      margin-top: 3px;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: rgba(0,255,156,0.25); flex-shrink: 0;
+      transition: background .5s, box-shadow .5s;
+    }
+
+    .status-dot.online {
+      background: var(--neon);
+      box-shadow: 0 0 8px var(--neon);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50%      { opacity: 0.55; }
+    }
+
+    /* ── CONTENIDO ── */
+    .contenido {
+      padding: 18px 16px;
+      max-width: 420px;
+      margin: 0 auto;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+
+    .seccion { display: none; width: 100%; }
+    .seccion.activa { display: flex; flex-direction: column; gap: 16px; }
+
+    /* ── PANELES CRT ── */
+    .celda,
+    .grafica-container {
+      position: relative; overflow: hidden;
+      background:
+        radial-gradient(120% 100% at 50% 0%, rgba(0,255,156,0.10), transparent 55%),
+        linear-gradient(145deg, var(--crt-bg1), var(--crt-bg2));
+      border: 2px solid var(--panel-border);
+      border-radius: 18px;
+      box-shadow:
+        0 0 0 2px rgba(0,0,0,0.65) inset,
+        0 0 25px var(--panel-glow),
+        0 16px 40px rgba(0,0,0,0.6);
+    }
+
+    .celda::after, .grafica-container::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background:
+        repeating-linear-gradient(to bottom,
+          rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.01) 2px,
+          rgba(0,0,0,0.06) 3px, rgba(0,0,0,0.00) 6px),
+        radial-gradient(120% 120% at 50% 20%, rgba(255,255,255,0.10), transparent 60%);
+      mix-blend-mode: overlay; opacity: 0.55;
+    }
+
+    .celda::before, .grafica-container::before {
+      content: ""; position: absolute; inset: -1px; pointer-events: none;
+      background: radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%);
+      opacity: 0.8;
+    }
+
+    /* ── CELDA DATOS ── */
+    .celda { padding: 22px 18px; text-align: center; }
+
+    .label {
+      font-size: 0.75em; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 2px;
+      margin-bottom: 8px; color: var(--text-dim);
+      text-shadow: 0 0 8px rgba(0,255,156,0.30);
+    }
+
+    .valor {
+      font-size: 2.4em; font-weight: 900; line-height: 1;
+      color: var(--amber);
+      text-shadow: 0 0 10px rgba(255,170,0,0.75), 0 0 24px rgba(255,170,0,0.35);
+      margin-bottom: 5px;
+    }
+
+    .unidad { font-size: 0.9em; color: rgba(0,255,156,0.65); }
+
+    /* ── INDICADOR LIVE ── */
+    .live-bar {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px; font-size: 0.62em; letter-spacing: 2px;
+      color: rgba(0,255,156,0.50);
+    }
+
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: rgba(0,255,156,0.30);
+    }
+
+    .live-dot.activo {
+      background: var(--neon);
+      box-shadow: 0 0 6px var(--neon);
+      animation: pulse 2s infinite;
+    }
+
+    /* ── SECCIÓN REGISTRO ── */
+
+    /* Selector de período */
+    .periodo-selector {
+      display: flex; gap: 8px; width: 100%;
+    }
+
+    .periodo-btn {
+      flex: 1; padding: 10px 4px;
+      background: transparent;
+      border: 1.5px solid rgba(0,255,156,0.20);
+      border-radius: 10px;
+      color: rgba(0,255,156,0.55);
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65em; font-weight: 900; letter-spacing: 1px;
+      cursor: pointer; transition: .2s;
+    }
+
+    .periodo-btn.activa {
+      background: rgba(0,255,156,0.12);
+      border-color: rgba(0,255,156,0.50);
+      color: var(--neon);
+      box-shadow: 0 0 12px rgba(0,255,156,0.20);
+    }
+
+    /* Dropdown tipo */
+    .tipo-menu { width: 100%; position: relative; }
+
+    .tipo-btn {
+      width: 100%;
+      display: flex; justify-content: space-between; align-items: center;
+      background:
+        radial-gradient(120% 100% at 50% 0%, rgba(0,255,156,0.08), transparent 60%),
+        linear-gradient(145deg, var(--crt-bg1), var(--crt-bg2));
+      border: 2px solid var(--panel-border);
+      border-radius: 14px; padding: 12px 16px;
+      color: var(--neon);
+      font-family: 'Orbitron', monospace;
+      font-size: 0.85em; font-weight: 900; letter-spacing: 1px;
+      text-transform: uppercase; cursor: pointer; outline: none;
+      box-shadow: 0 0 16px rgba(0,255,156,0.18);
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    .tipo-btn:focus { box-shadow: 0 0 0 3px rgba(0,255,156,0.20), 0 0 16px rgba(0,255,156,0.18); }
+    .tipo-btn:active { transform: translateY(1px); }
+
+    .tipo-panel {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+      display: none; z-index: 500;
+      background: linear-gradient(145deg, #101517, #070a0b);
+      border: 2px solid var(--panel-border);
+      border-radius: 12px; overflow: hidden;
+      box-shadow: 0 14px 28px rgba(0,0,0,0.75);
+    }
+
+    .tipo-panel.abierto { display: block; }
+
+    .tipo-item {
+      width: 100%; text-align: left; padding: 13px 14px;
+      background: transparent; border: none;
+      border-bottom: 1px solid rgba(0,255,156,0.15);
+      color: var(--neon);
+      font-family: 'Orbitron', monospace;
+      font-size: 0.78em; font-weight: 800; letter-spacing: 1px;
+      text-transform: uppercase; cursor: pointer; outline: none;
+    }
+
+    .tipo-item:last-child { border-bottom: none; }
+    .tipo-item:hover { background: rgba(0,255,156,0.09); }
+    .tipo-item.activo { background: rgba(0,255,156,0.14); color: #ffdd88; }
+
+    /* ── GRÁFICA ── */
+    .grafica-container {
+      height: 320px;
+      padding: 28px 20px 72px;
+      border-radius: 18px;
+    }
+
+    .grafica-titulo {
+      position: absolute; bottom: 14px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.65);
+      border: 1px solid rgba(0,255,156,0.40);
+      color: var(--neon); padding: 9px 18px; border-radius: 22px;
+      font-size: 0.78em; font-weight: 900;
+      text-shadow: 0 0 8px rgba(0,255,156,0.75);
+      letter-spacing: 2px; z-index: 5;
+      pointer-events: none; white-space: nowrap;
+    }
+
+    .grafica-container canvas {
+      position: absolute; top: 0; left: 0;
+      width: 100% !important;
+      height: calc(100% - 65px) !important;
+      z-index: 1;
+    }
+
+    .grafica-vacio {
+      display: flex; align-items: center; justify-content: center;
+      height: 100%;
+      font-size: 0.72em; color: rgba(0,255,156,0.35); letter-spacing: 2px;
+    }
+
+    /* ── MENÚ INFERIOR ── */
+    .menu-inferior {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background:
+        radial-gradient(900px 200px at 50% 0%, rgba(0,255,156,0.10), transparent 70%),
+        linear-gradient(145deg, #101517, #070a0b);
+      border-top: 2px solid rgba(0,255,156,0.25);
+      display: flex; justify-content: space-around;
+      padding: 14px 0;
+      box-shadow: 0 -10px 28px rgba(0,0,0,0.7);
+      z-index: 1000;
+    }
+
+    .menu-btn {
+      display: flex; flex-direction: column; align-items: center;
+      text-decoration: none;
+      color: rgba(0,255,156,0.65);
+      font-size: 0.78em; font-weight: 700;
+      padding: 9px 12px; border-radius: 10px;
+      transition: .25s; outline: none; cursor: pointer;
+      background: transparent; border: none;
+      font-family: 'Orbitron', monospace;
+    }
+
+    .menu-btn.activa {
+      background: rgba(0,255,156,0.11);
+      color: var(--neon);
+      box-shadow: 0 0 0 1px rgba(0,255,156,0.30) inset, 0 0 16px rgba(0,255,156,0.20);
+      transform: scale(1.04);
+    }
+
+    .icono { width: 22px; height: 22px; margin-bottom: 3px; background: currentColor; }
+    .menu-btn:nth-child(1) .icono { clip-path: polygon(50% 0%, 0% 100%, 100% 100%); }
+    .menu-btn:nth-child(2) .icono { clip-path: polygon(20% 0%, 80% 0%, 100% 100%, 0% 100%); }
+    .menu-btn:nth-child(3) .icono { clip-path: polygon(0 0,100% 0,100% 75%,75% 75%,75% 100%,50% 75%,0 75%); }
+
+    @media (max-width: 420px) {
+      .valor { font-size: 2em; }
+      .grafica-container { height: 280px; padding: 24px 14px 70px; }
+      .grafica-container canvas { height: calc(100% - 60px) !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── HEADER ── -->
+  <div class="app-header">
+    <a href="equipos.html" class="btn-back">‹</a>
+    <div class="header-center">
+      <div class="dev-name" id="devName">CARGANDO...</div>
+      <div class="dev-badge">MONITOR EN VIVO</div>
+    </div>
+    <div class="status-dot" id="statusDot"></div>
+  </div>
+
+  <!-- ── CONTENIDO ── -->
+  <div class="contenido">
+
+    <!-- ══ SECCIÓN: DATOS (tiempo real) ══ -->
+    <section id="datos" class="seccion activa">
+      <div class="celda">
+        <div class="label">Voltaje</div>
+        <div class="valor" id="val-voltaje">---</div>
+        <div class="unidad">V</div>
+      </div>
+      <div class="celda">
+        <div class="label">Corriente</div>
+        <div class="valor" id="val-corriente">---</div>
+        <div class="unidad">A</div>
+      </div>
+      <div class="celda">
+        <div class="label">Temperatura</div>
+        <div class="valor" id="val-temp">---</div>
+        <div class="unidad">°C</div>
+      </div>
+      <div class="celda">
+        <div class="label">Potencia</div>
+        <div class="valor" id="val-potencia">---</div>
+        <div class="unidad">W</div>
+      </div>
+      <!-- Barra indicador de actualización -->
+      <div class="live-bar">
+        <div class="live-dot" id="liveDot"></div>
+        <span id="liveMsg">ESPERANDO DATOS...</span>
+      </div>
+    </section>
+
+    <!-- ══ SECCIÓN: REGISTRO (histórico) ══ -->
+    <section id="registro" class="seccion">
+      <!-- Selector de período -->
+      <div class="periodo-selector">
+        <button class="periodo-btn activa" data-period="day">DÍA</button>
+        <button class="periodo-btn" data-period="week">SEM</button>
+        <button class="periodo-btn" data-period="month">MES</button>
+        <button class="periodo-btn" data-period="year">AÑO</button>
+      </div>
+
+      <!-- Dropdown tipo de variable -->
+      <div class="tipo-menu">
+        <button type="button" class="tipo-btn" id="tipoBtn" aria-haspopup="true" aria-expanded="false">
+          <span id="tipoLabel">VOLTAJE</span>
+          <span>▾</span>
+        </button>
+        <div class="tipo-panel" id="tipoPanel" role="menu">
+          <button type="button" class="tipo-item activo" role="menuitem" data-tipo="voltaje">Voltaje (V)</button>
+          <button type="button" class="tipo-item" role="menuitem" data-tipo="corriente">Corriente (A)</button>
+          <button type="button" class="tipo-item" role="menuitem" data-tipo="temperatura">Temperatura (°C)</button>
+          <button type="button" class="tipo-item" role="menuitem" data-tipo="consumo">Consumo (kWh)</button>
+        </div>
+      </div>
+
+      <!-- Gráfica -->
+      <div class="grafica-container" id="graficaWrap">
+        <div class="grafica-vacio" id="graficaVacio">CARGANDO DATOS...</div>
+        <canvas id="chartHistorico" style="display:none"></canvas>
+        <div class="grafica-titulo" id="graficaTitulo">VOLTAJE — DÍA</div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ── MENÚ INFERIOR ── -->
+  <nav class="menu-inferior" aria-label="Menú principal">
+    <button class="menu-btn activa" data-tab="datos">
+      <div class="icono"></div>Datos
+    </button>
+    <button class="menu-btn" data-tab="registro">
+      <div class="icono"></div>Registro
+    </button>
+    <a href="equipos.html" class="menu-btn">
+      <div class="icono"></div>Equipos
+    </a>
+  </nav>
+
+  <script>
+  (async () => {
+    /* ── CONFIG SUPABASE ────────────────────────────────────────── */
+    const sb = APP_SERVICES.getSupabaseClient();
+
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session) {
+        location.replace('login.html');
+      }
+    });
+
+    /* ── AUTH GUARD ─────────────────────────────────────────────── */
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { location.replace('login.html'); return; }
+
+    /* ── PARÁMETROS DE URL ──────────────────────────────────────── */
+    const params   = new URLSearchParams(location.search);
+    const deviceId = params.get('id');
+    const devName  = decodeURIComponent(params.get('name') || 'EQUIPO');
+
+    if (!deviceId) { location.replace('equipos.html'); return; }
+
+    document.getElementById('devName').textContent = devName;
+
+    /* ── HELPERS ────────────────────────────────────────────────── */
+    const $  = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    /* ── PLUGINS CRT (mismo estilo que pgd.html) ────────────────── */
+    const crtPlugin = {
+      id: 'crtBackground',
+      beforeDraw(chart) {
+        const { ctx, chartArea: a } = chart;
+        if (!a) return;
+        ctx.save();
+        const g = ctx.createLinearGradient(a.left, a.top, a.right, a.bottom);
+        g.addColorStop(0, 'rgba(2,12,14,0.95)');
+        g.addColorStop(1, 'rgba(0,6,8,0.95)');
+        ctx.fillStyle = g;
+        ctx.fillRect(a.left, a.top, a.width, a.height);
+        ctx.globalAlpha = 0.10;
+        ctx.fillStyle = '#fff';
+        for (let y = a.top; y < a.bottom; y += 6) ctx.fillRect(a.left, y, a.width, 1);
+        ctx.globalAlpha = 0.09;
+        ctx.strokeStyle = 'rgba(0,255,156,0.30)'; ctx.lineWidth = 1;
+        for (let x = a.left; x < a.right; x += 40) {
+          ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
+        }
+        for (let y = a.top; y < a.bottom; y += 30) {
+          ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+
+    const glowPlugin = {
+      id: 'glowLine',
+      beforeDatasetsDraw({ ctx }) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,255,156,0.60)';
+        ctx.shadowBlur = 16;
+      },
+      afterDatasetsDraw({ ctx }) { ctx.restore(); }
+    };
+
+    Chart.register(crtPlugin, glowPlugin);
+
+    /* ── ESTADO ─────────────────────────────────────────────────── */
+    let currentPeriod = 'day';
+    let currentTipo   = 'voltaje';
+    let chartInstance = null;
+    let pollTimer     = null;
+
+    /* ── COLORES POR TIPO ───────────────────────────────────────── */
+    const TIPO_MAP = {
+      voltaje:     { color: '#00ff9c', field: 'voltaje_prom',   label: 'Voltaje (V)',       unit: 'V'   },
+      corriente:   { color: '#00d7ff', field: 'corriente_prom', label: 'Corriente (A)',     unit: 'A'   },
+      temperatura: { color: '#ffaa00', field: 'temp_promedio',  label: 'Temperatura (°C)', unit: '°C' },
+      consumo:     { color: '#ff6b35', field: 'energia_kwh',    label: 'Consumo (kWh)',     unit: 'kWh' }
+    };
+
+    /* ── PERÍODO → PARÁMETROS RPC ───────────────────────────────── */
+    const PERIOD_MAP = {
+      day:   { rpc: 'hour',  ms: 24   * 3600 * 1000,  labelFn: (b) => new Date(b).getHours() + 'h' },
+      week:  { rpc: 'day',   ms: 7    * 86400 * 1000, labelFn: (b) => fmtDate(b, 'dd/MM') },
+      month: { rpc: 'day',   ms: 30   * 86400 * 1000, labelFn: (b) => fmtDate(b, 'dd/MM') },
+      year:  { rpc: 'month', ms: 365  * 86400 * 1000, labelFn: (b) => fmtDate(b, 'MMM')   }
+    };
+
+    function fmtDate(iso, fmt) {
+      const d = new Date(iso);
+      const mm = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+      if (fmt === 'MMM') return mm[d.getMonth()];
+      const day = String(d.getDate()).padStart(2,'0');
+      const mon = String(d.getMonth()+1).padStart(2,'0');
+      return `${day}/${mon}`;
+    }
+
+    /* ── OPCIONES BASE CHART ────────────────────────────────────── */
+    function baseOptions(color) {
+      return {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color, font: { family: 'Orbitron', size: 11 } } } },
+        scales: {
+          x: {
+            grid: { color: 'rgba(0,255,156,0.10)', lineWidth: 1 },
+            ticks: { color: 'rgba(0,255,156,0.70)', maxRotation: 45, font: { size: 10 } }
+          },
+          y: {
+            grid: { color: 'rgba(0,255,156,0.15)', lineWidth: 1 },
+            ticks: { color: 'rgba(0,255,156,0.75)', font: { size: 10 } },
+            beginAtZero: false
+          }
+        },
+        elements: {
+          line: { borderWidth: 2.5 },
+          point: { radius: 3, hoverRadius: 5.5, backgroundColor: color, borderColor: 'rgba(0,0,0,0.3)', borderWidth: 1 }
+        }
+      };
+    }
+
+    /* ── DIBUJAR GRÁFICA ────────────────────────────────────────── */
+    function drawChart(labels, values, tipo) {
+      const { color, label } = TIPO_MAP[tipo];
+      const canvas  = $('#chartHistorico');
+      const vacio   = $('#graficaVacio');
+
+      if (!values.length) {
+        canvas.style.display = 'none';
+        vacio.textContent = 'SIN DATOS EN ESTE PERÍODO';
+        vacio.style.display = 'flex';
+        if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+        return;
+      }
+
+      vacio.style.display = 'none';
+      canvas.style.display = 'block';
+
+      if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+
+      chartInstance = new Chart(canvas, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label,
+            data: values,
+            borderColor: color,
+            backgroundColor: color.replace(')', ',0.12)').replace('rgb', 'rgba'),
+            tension: 0.35, fill: true
+          }]
+        },
+        options: {
+          ...baseOptions(color),
+          plugins: {
+            ...baseOptions(color).plugins,
+            glowLine: { shadowColor: color.replace(')', ',0.55)').replace('rgb', 'rgba') }
+          }
+        }
+      });
+    }
+
+    /* ── CARGAR HISTÓRICO desde Supabase RPC ────────────────────── */
+    async function loadHistorico() {
+      const { rpc, ms, labelFn } = PERIOD_MAP[currentPeriod];
+      const from = new Date(Date.now() - ms).toISOString();
+
+      $('#graficaVacio').textContent = 'CARGANDO DATOS...';
+      $('#graficaVacio').style.display = 'flex';
+      $('#chartHistorico').style.display = 'none';
+
+      const { data, error } = await sb.rpc('get_consumption_summary', {
+        p_device_id: deviceId,
+        p_period: rpc,
+        p_from: from
+      });
+
+      if (error || !data) {
+        $('#graficaVacio').textContent = 'ERROR AL CARGAR DATOS';
+        return;
+      }
+
+      const { field } = TIPO_MAP[currentTipo];
+      const labels = data.map(d => labelFn(d.bucket));
+      const values = data.map(d => d[field] ?? null);
+
+      // Título
+      const tipoNames = { voltaje:'VOLTAJE', corriente:'CORRIENTE', temperatura:'TEMPERATURA', consumo:'CONSUMO' };
+      const perNames  = { day:'DÍA', week:'SEMANA', month:'MES', year:'AÑO' };
+      $('#graficaTitulo').textContent = `${tipoNames[currentTipo]} — ${perNames[currentPeriod]}`;
+
+      drawChart(labels, values, currentTipo);
+    }
+
+    /* ── POLLING: lectura más reciente ─────────────────────────── */
+    async function fetchLatest() {
+      const { data, error } = await sb
+        .from('readings')
+        .select('temperature_c, voltage_v, current_a, power_w, recorded_at')
+        .eq('device_id', deviceId)
+        .order('recorded_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      const ageMs   = Date.now() - new Date(data.recorded_at).getTime();
+      const isOnline = ageMs < 120000;   // menos de 2 minutos = online
+
+      // Actualizar dot de estado
+      const dot = $('#statusDot');
+      dot.classList.toggle('online', isOnline);
+
+      // Actualizar valores
+      $('#val-voltaje').textContent  = data.voltage_v   != null ? data.voltage_v.toFixed(1)   : '---';
+      $('#val-corriente').textContent = data.current_a  != null ? data.current_a.toFixed(2)   : '---';
+      $('#val-temp').textContent     = data.temperature_c != null ? data.temperature_c.toFixed(1) : '---';
+      $('#val-potencia').textContent = data.power_w     != null ? Math.round(data.power_w)    : '---';
+
+      // Indicador live
+      const liveDot = $('#liveDot');
+      const liveMsg = $('#liveMsg');
+      liveDot.classList.add('activo');
+      liveMsg.textContent = isOnline ? 'EN VIVO' : 'ÚLTIMA LECTURA: ' + new Date(data.recorded_at).toLocaleTimeString();
+      setTimeout(() => liveDot.classList.remove('activo'), 800);
+    }
+
+    function startPolling() {
+      fetchLatest();
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(fetchLatest, 15000);
+    }
+
+    function stopPolling() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    /* ── NAVEGACIÓN (pestañas) ──────────────────────────────────── */
+    function activarTab(tabId) {
+      $$('.menu-btn[data-tab]').forEach(b => b.classList.remove('activa'));
+      $$('.seccion').forEach(s => s.classList.remove('activa'));
+
+      const btn = $(`.menu-btn[data-tab="${tabId}"]`);
+      if (btn) btn.classList.add('activa');
+      $(`#${tabId}`)?.classList.add('activa');
+
+      if (tabId === 'datos')    { startPolling(); }
+      if (tabId === 'registro') { stopPolling();  loadHistorico(); }
+    }
+
+    $$('.menu-btn[data-tab]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        activarTab(btn.dataset.tab);
+      });
+    });
+
+    /* ── DROPDOWN TIPO ──────────────────────────────────────────── */
+    const tipoBtn   = $('#tipoBtn');
+    const tipoPanel = $('#tipoPanel');
+
+    function toggleTipoPanel(force) {
+      const open = typeof force === 'boolean' ? force : !tipoPanel.classList.contains('abierto');
+      tipoPanel.classList.toggle('abierto', open);
+      tipoBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    tipoBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleTipoPanel(); });
+
+    $$('.tipo-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const tipo = item.dataset.tipo;
+        currentTipo = tipo;
+        $('#tipoLabel').textContent = item.textContent.split('(')[0].trim().toUpperCase();
+        $$('.tipo-item').forEach(i => i.classList.toggle('activo', i.dataset.tipo === tipo));
+        toggleTipoPanel(false);
+        loadHistorico();
+      });
+    });
+
+    document.addEventListener('click', () => toggleTipoPanel(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleTipoPanel(false); });
+
+    /* ── SELECTOR DE PERÍODO ────────────────────────────────────── */
+    $$('.periodo-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentPeriod = btn.dataset.period;
+        $$('.periodo-btn').forEach(b => b.classList.toggle('activa', b.dataset.period === currentPeriod));
+        loadHistorico();
+      });
+    });
+
+    /* ── RESIZE ─────────────────────────────────────────────────── */
+    window.addEventListener('resize', () => {
+      chartInstance?.resize?.();
+    });
+
+    /* ── INICIO ─────────────────────────────────────────────────── */
+    startPolling();
+
+  })();
+  </script>
+</body>
+</html>

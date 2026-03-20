@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor IoT — Mis Equipos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
+  <!-- Modo demo (eliminar en producción) -->
+  <script src="demo-supabase.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --crt-bg1: #071014; --crt-bg2: #02070a;
+      --neon: #00ff9c; --amber: #ffaa00;
+      --panel-border: rgba(0,255,156,0.30);
+      --panel-glow:   rgba(0,255,156,0.18);
+    }
+
+    body {
+      font-family: 'Orbitron', monospace;
+      background:
+        radial-gradient(1200px 800px at 50% 0%, rgba(0,255,156,0.07), transparent 60%),
+        linear-gradient(180deg, #0b0f10, #070a0b);
+      color: var(--neon);
+      min-height: 100vh;
+      padding-bottom: 30px;
+    }
+
+    /* ── HEADER ── */
+    .header {
+      padding: 22px 20px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(0,255,156,0.12);
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .header-title {
+      font-size: 1.05em; font-weight: 900; letter-spacing: 2px;
+    }
+
+    .header-user {
+      font-size: 0.62em; color: rgba(0,255,156,0.45);
+      max-width: 160px; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+      margin-top: 5px;
+    }
+
+    .btn-logout {
+      padding: 8px 14px;
+      background: transparent;
+      border: 1.5px solid rgba(0,255,156,0.22);
+      border-radius: 8px;
+      color: rgba(0,255,156,0.55);
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65em; font-weight: 700; letter-spacing: 1px;
+      cursor: pointer; transition: .2s;
+    }
+
+    .btn-logout:hover { border-color: rgba(0,255,156,0.55); color: var(--neon); }
+
+    /* ── CONTENIDO ── */
+    .contenido {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .seccion-titulo {
+      font-size: 0.65em; font-weight: 700;
+      letter-spacing: 3px; color: rgba(0,255,156,0.45);
+      text-transform: uppercase; margin-bottom: 2px;
+    }
+
+    /* ── TARJETA EQUIPO ── */
+    .equipo-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 18px 16px;
+      background:
+        radial-gradient(120% 100% at 50% 0%, rgba(0,255,156,0.08), transparent 55%),
+        linear-gradient(145deg, var(--crt-bg1), var(--crt-bg2));
+      border: 2px solid var(--panel-border);
+      border-radius: 18px;
+      box-shadow:
+        0 0 0 1.5px rgba(0,0,0,0.6) inset,
+        0 0 20px var(--panel-glow),
+        0 12px 30px rgba(0,0,0,0.55);
+      cursor: pointer;
+      text-decoration: none;
+      color: inherit;
+      transition: transform .2s, box-shadow .2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Scanlines en card */
+    .equipo-card::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(to bottom,
+        rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.01) 2px,
+        rgba(0,0,0,0.04) 3px, rgba(0,0,0,0.00) 6px);
+      mix-blend-mode: overlay; opacity: 0.5;
+    }
+
+    .equipo-card:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 0 0 1.5px rgba(0,0,0,0.6) inset,
+        0 0 30px rgba(0,255,156,0.30),
+        0 18px 40px rgba(0,0,0,0.6);
+    }
+
+    .equipo-icono {
+      width: 46px; height: 46px;
+      background: rgba(0,255,156,0.07);
+      border: 1.5px solid rgba(0,255,156,0.28);
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3em; flex-shrink: 0;
+    }
+
+    .equipo-info { flex: 1; min-width: 0; }
+
+    .equipo-nombre {
+      font-size: 1.0em; font-weight: 900; letter-spacing: 2px;
+    }
+
+    .equipo-ubicacion {
+      font-size: 0.68em; color: rgba(0,255,156,0.50);
+      margin-top: 4px; letter-spacing: 1px;
+    }
+
+    /* Indicador de online/offline */
+    .equipo-dot {
+      width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+      background: var(--neon);
+      box-shadow: 0 0 7px var(--neon);
+    }
+
+    .equipo-dot.offline { background: rgba(0,255,156,0.22); box-shadow: none; }
+
+    .equipo-arrow { font-size: 1.3em; color: rgba(0,255,156,0.35); flex-shrink: 0; }
+
+    /* ── ESTADO VACÍO / CARGA ── */
+    .estado {
+      text-align: center; padding: 48px 20px;
+      color: rgba(0,255,156,0.40); font-size: 0.78em; letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+  <!-- HEADER -->
+  <div class="header">
+    <div>
+      <div class="header-title">MIS EQUIPOS</div>
+      <div class="header-user" id="userEmail">—</div>
+    </div>
+    <button class="btn-logout" id="btnLogout">SALIR</button>
+  </div>
+
+  <!-- LISTA DE DISPOSITIVOS -->
+  <div class="contenido">
+    <div class="seccion-titulo">AIRES ACONDICIONADOS</div>
+    <div id="listaEquipos">
+      <div class="estado">CARGANDO...</div>
+    </div>
+  </div>
+
+  <script>
+    const sb = APP_SERVICES.getSupabaseClient();
+
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session) {
+        location.replace('login.html');
+      }
+    });
+
+    // Escapa HTML para prevenir XSS al mostrar nombres de la BD
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    async function init() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) { location.replace('login.html'); return; }
+
+      document.getElementById('userEmail').textContent = session.user.email;
+
+      // Cargar dispositivos del usuario (RLS filtra por user_id automáticamente)
+      const { data: devices, error } = await sb
+        .from('devices')
+        .select('id, name, location, active')
+        .order('name');
+
+      const lista = document.getElementById('listaEquipos');
+
+      if (error) {
+        lista.innerHTML = `<div class="estado">ERROR AL CARGAR EQUIPOS</div>`;
+        return;
+      }
+
+      if (!devices || devices.length === 0) {
+        lista.innerHTML = `<div class="estado">NO HAY EQUIPOS REGISTRADOS<br><br>
+          Agrega un dispositivo desde Supabase y asigna tu user_id.</div>`;
+        return;
+      }
+
+      // Construir tarjetas — se navega a monitor.html con id y nombre en params
+      lista.innerHTML = devices.map(d => `
+        <a class="equipo-card"
+           href="monitor.html?id=${encodeURIComponent(d.id)}&name=${encodeURIComponent(d.name)}">
+          <div class="equipo-icono">❄</div>
+          <div class="equipo-info">
+            <div class="equipo-nombre">${esc(d.name)}</div>
+            <div class="equipo-ubicacion">${esc(d.location || 'Sin ubicación')}</div>
+          </div>
+          <div class="equipo-dot ${d.active ? '' : 'offline'}"></div>
+          <div class="equipo-arrow">›</div>
+        </a>
+      `).join('');
+    }
+
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      await sb.auth.signOut();
+      location.replace('login.html');
+    });
+
+    init();
+  </script>
+</body>
+</html>

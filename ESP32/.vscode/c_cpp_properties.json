@@ -1,0 +1,38 @@
+{
+  "configurations": [
+    {
+      "name": "ESP32",
+      "includePath": [
+        "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17/cores/esp32",
+        "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17/variants/esp32",
+        "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17/libraries/WiFi/src",
+        "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17/libraries/HTTPClient/src",
+        "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17/libraries/ArduinoOTA/src",
+        "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17/tools/sdk/esp32/include/**",
+        "C:/Users/Usuario/Documents/Arduino/libraries/ArduinoJson/src",
+        "C:/Users/Usuario/Documents/Arduino/libraries/OneWire",
+        "C:/Users/Usuario/Documents/Arduino/libraries/DallasTemperature",
+        "${workspaceFolder}/**"
+      ],
+      "defines": [
+        "ESP32",
+        "ARDUINO=10819",
+        "ARDUINO_ESP32_DEV",
+        "ARDUINO_ARCH_ESP32",
+        "F_CPU=240000000L"
+      ],
+      "compilerPath": "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/tools/xtensa-esp32-elf-gcc/esp-2021r2-patch5-8.4.0/bin/xtensa-esp32-elf-gcc.exe",
+      "cStandard": "c11",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "gcc-x86",
+      "browse": {
+        "path": [
+          "C:/Users/Usuario/AppData/Local/Arduino15/packages/esp32/hardware/esp32/2.0.17",
+          "C:/Users/Usuario/Documents/Arduino/libraries"
+        ],
+        "limitSymbolsToIncludedHeaders": true
+      }
+    }
+  ],
+  "version": 4
+}

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor IoT — Ingreso</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <!-- Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <!-- Configuración compartida -->
+  <script src="config.js"></script>
+  <!-- Modo demo (eliminar en producción) -->
+  <script src="demo-supabase.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --crt-bg1: #071014; --crt-bg2: #02070a;
+      --neon: #00ff9c;
+      --panel-border: rgba(0,255,156,0.30);
+      --panel-glow:   rgba(0,255,156,0.18);
+    }
+
+    body {
+      font-family: 'Orbitron', monospace;
+      background:
+        radial-gradient(1200px 800px at 50% 0%, rgba(0,255,156,0.07), transparent 60%),
+        linear-gradient(180deg, #0b0f10, #070a0b);
+      color: var(--neon);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      width: min(380px, 92vw);
+      padding: 40px 28px;
+      background:
+        radial-gradient(120% 100% at 50% 0%, rgba(0,255,156,0.10), transparent 55%),
+        linear-gradient(145deg, var(--crt-bg1), var(--crt-bg2));
+      border: 2px solid var(--panel-border);
+      border-radius: 22px;
+      box-shadow:
+        0 0 0 2px rgba(0,0,0,0.65) inset,
+        0 0 30px var(--panel-glow),
+        0 20px 50px rgba(0,0,0,0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Scanlines */
+    .card::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(to bottom,
+        rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.01) 2px,
+        rgba(0,0,0,0.05) 3px, rgba(0,0,0,0.00) 6px);
+      mix-blend-mode: overlay; opacity: 0.5;
+    }
+
+    .logo {
+      text-align: center;
+      font-size: 1.5em; font-weight: 900; letter-spacing: 3px;
+      color: var(--neon);
+      text-shadow: 0 0 14px rgba(0,255,156,0.8), 0 0 35px rgba(0,255,156,0.35);
+    }
+
+    .logo-sub {
+      text-align: center;
+      font-size: 0.65em; color: rgba(0,255,156,0.50); letter-spacing: 2px; margin-top: 5px;
+    }
+
+    .campo { display: flex; flex-direction: column; gap: 7px; }
+
+    .campo label {
+      font-size: 0.70em; font-weight: 700; letter-spacing: 2px;
+      color: rgba(0,255,156,0.60);
+    }
+
+    .campo input {
+      width: 100%;
+      background: rgba(0,255,156,0.04);
+      border: 1.5px solid rgba(0,255,156,0.25);
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: var(--neon);
+      font-family: 'Orbitron', monospace; font-size: 0.88em;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+
+    .campo input:focus {
+      border-color: rgba(0,255,156,0.65);
+      box-shadow: 0 0 0 3px rgba(0,255,156,0.12);
+    }
+
+    .campo input::placeholder { color: rgba(0,255,156,0.25); }
+
+    .campos { display: flex; flex-direction: column; gap: 16px; }
+
+    .campo.oculto { display: none; }
+
+    .botones { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+
+    .btn {
+      width: 100%; padding: 13px;
+      border: 2px solid var(--panel-border);
+      border-radius: 12px;
+      background: rgba(0,255,156,0.08);
+      color: var(--neon);
+      font-family: 'Orbitron', monospace;
+      font-size: 0.88em; font-weight: 900; letter-spacing: 2px;
+      text-transform: uppercase; cursor: pointer; outline: none;
+      transition: background .2s, box-shadow .2s, transform .15s;
+    }
+
+    .btn:hover { background: rgba(0,255,156,0.14); box-shadow: 0 0 18px rgba(0,255,156,0.25); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn.secundario {
+      background: transparent;
+      border-color: rgba(0,255,156,0.18);
+      color: rgba(0,255,156,0.60);
+      font-size: 0.75em;
+    }
+
+    .btn.secundario:hover { color: var(--neon); border-color: rgba(0,255,156,0.40); }
+
+    .msg {
+      text-align: center; font-size: 0.72em; min-height: 1.2em;
+      letter-spacing: 1px; line-height: 1.5;
+    }
+
+    .msg.error { color: #ff6b6b; }
+    .msg.ok    { color: var(--neon); }
+
+    .hint {
+      text-align: center;
+      font-size: 0.66em;
+      color: rgba(0,255,156,0.45);
+      letter-spacing: 1px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div>
+      <div class="logo">MONITOR IoT</div>
+      <div class="logo-sub">CONTROL DE AIRES ACONDICIONADOS</div>
+    </div>
+
+    <form id="loginForm" novalidate>
+      <div class="campos">
+        <div class="campo">
+          <label for="email">CORREO ELECTRÓNICO</label>
+          <input type="email" id="email" autocomplete="email" placeholder="usuario@correo.com" required />
+        </div>
+        <div class="campo">
+          <label for="password">CONTRASEÑA</label>
+          <input type="password" id="password" autocomplete="current-password" placeholder="••••••••" required />
+        </div>
+        <div class="campo oculto" id="confirmField">
+          <label for="passwordConfirm">CONFIRMAR CONTRASEÑA</label>
+          <input type="password" id="passwordConfirm" autocomplete="new-password" placeholder="••••••••" />
+        </div>
+      </div>
+
+      <div class="botones">
+        <button type="submit" class="btn" id="btnLogin">INGRESAR</button>
+        <button type="button" class="btn secundario" id="btnRegistro">CREAR CUENTA</button>
+      </div>
+    </form>
+
+    <div class="hint" id="formHint">Ingresa con tu correo y contraseña para ver tus equipos. Demo: demo@monitoriot.com / demo1234</div>
+    <div class="msg" id="msgArea"></div>
+  </div>
+
+  <script>
+    const sb = APP_SERVICES.getSupabaseClient();
+
+    // Si ya hay sesión activa, ir directo al listado de equipos
+    sb.auth.getSession().then(({ data: { session } }) => {
+      if (session) location.replace('equipos.html');
+    });
+
+    const form      = document.getElementById('loginForm');
+    const btnLogin  = document.getElementById('btnLogin');
+    const btnReg    = document.getElementById('btnRegistro');
+    const msgArea   = document.getElementById('msgArea');
+    const confirmField = document.getElementById('confirmField');
+    const confirmInput = document.getElementById('passwordConfirm');
+    const passwordInput = document.getElementById('password');
+    const emailInput = document.getElementById('email');
+    const formHint = document.getElementById('formHint');
+    let isRegisterMode = false;
+
+    sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session) {
+        location.replace('equipos.html');
+      }
+    });
+
+    function showMsg(text, isError = true) {
+      msgArea.textContent = text;
+      msgArea.className   = 'msg ' + (isError ? 'error' : 'ok');
+    }
+
+    function clearMsg() {
+      msgArea.textContent = '';
+      msgArea.className = 'msg';
+    }
+
+    function setMode(registerMode) {
+      isRegisterMode = registerMode;
+      confirmField.classList.toggle('oculto', !registerMode);
+      confirmInput.required = registerMode;
+      passwordInput.autocomplete = registerMode ? 'new-password' : 'current-password';
+      btnLogin.textContent = registerMode ? 'REGISTRARME' : 'INGRESAR';
+      btnReg.textContent = registerMode ? 'VOLVER AL INGRESO' : 'CREAR CUENTA';
+      formHint.textContent = registerMode
+        ? 'Crea tu cuenta desde aqui. Si tu proyecto pide confirmacion por correo, deberas validarla antes de ingresar.'
+        : 'Ingresa con tu correo y contraseña para ver tus equipos. Demo: demo@monitoriot.com / demo1234';
+      clearMsg();
+    }
+
+    function validateCredentials(email, password) {
+      if (!email || !password) {
+        showMsg('Completa todos los campos');
+        return false;
+      }
+
+      const emailNorm = String(email).toLowerCase();
+      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRe.test(emailNorm)) {
+        showMsg('Ingresa un correo electrónico válido');
+        return false;
+      }
+
+      if (password.length < 6) {
+        showMsg('La contrasena debe tener al menos 6 caracteres');
+        return false;
+      }
+
+      if (isRegisterMode && password !== confirmInput.value) {
+        showMsg('Las contrasenas no coinciden');
+        return false;
+      }
+
+      return true;
+    }
+
+    function mapAuthError(error) {
+      const msg = String(error?.message || '').toLowerCase();
+
+      if (!msg) return 'No se pudo completar la operación. Intenta nuevamente.';
+      if (msg.includes('invalid login credentials')) return 'Correo o contrasena incorrectos.';
+      if (msg.includes('email not confirmed')) return 'Debes confirmar tu correo antes de ingresar.';
+      if (msg.includes('user already registered')) return 'Ese correo ya está registrado.';
+      if (msg.includes('password should be at least')) return 'La contrasena no cumple el mínimo requerido.';
+
+      return error.message || 'Ocurrió un error inesperado.';
+    }
+
+    function setLoading(on) {
+      btnLogin.disabled = on;
+      btnReg.disabled   = on;
+      btnLogin.textContent = on ? 'CARGANDO...' : (isRegisterMode ? 'REGISTRARME' : 'INGRESAR');
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email    = emailInput.value.trim();
+      const password = passwordInput.value;
+
+      if (!validateCredentials(email, password)) return;
+
+      setLoading(true);
+      let result;
+      try {
+        result = isRegisterMode
+          ? await sb.auth.signUp({ email, password })
+          : await sb.auth.signInWithPassword({ email, password });
+      } catch (_err) {
+        setLoading(false);
+        showMsg('No se pudo conectar con el servicio de autenticación.');
+        return;
+      }
+      setLoading(false);
+
+      if (result.error) { showMsg(mapAuthError(result.error)); return; }
+
+      const session = result.data && result.data.session;
+      if (isRegisterMode) {
+        if (session) {
+          showMsg('Cuenta creada correctamente. Redirigiendo...', false);
+          setTimeout(() => location.replace('equipos.html'), 500);
+          return;
+        }
+
+        showMsg('Cuenta creada. Revisa tu correo para confirmar tu acceso.', false);
+        setMode(false);
+        return;
+      }
+
+      location.replace('equipos.html');
+    });
+
+    btnReg.addEventListener('click', () => {
+      setMode(!isRegisterMode);
+    });
+
+    [emailInput, passwordInput, confirmInput].forEach((input) => {
+      input.addEventListener('input', clearMsg);
+    });
+  </script>
+</body>
+</html>
